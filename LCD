@@ -1,0 +1,94 @@
+#include <Wire.h>
+#include <LiquidCrystal_PCF8574.h>
+#include "DHT.h"
+
+// ====== LCD I2C ======
+LiquidCrystal_PCF8574 lcd(0x27);  
+
+// ====== DHT22 ======
+#define DHTPIN D4
+#define DHTTYPE DHT22
+DHT dht(DHTPIN, DHTTYPE);
+
+// ====== MQ SENSOR ======
+#define MQ4_PIN A0      // MQ-4 (CH4)
+#define MQ137_PIN A0    // MQ-137 (NH3)
+
+// ----- FUNGSI PERHITUNGAN PPM MQ4 -----
+float MQ4_getPPM(int adcValue) {
+  float voltage = adcValue * (3.3 / 1023.0);
+  float ppm = (voltage * 400);  
+  return ppm;
+}
+
+// ----- FUNGSI PERHITUNGAN PPM MQ137 -----
+float MQ137_getPPM(int adcValue) {
+  float voltage = adcValue * (3.3 / 1023.0);
+  float ppm = (voltage * 300);  
+  return ppm;
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  // LCD
+  lcd.begin(16, 2);
+  lcd.setBacklight(255);
+
+  lcd.setCursor(0, 0);
+  lcd.print(" Monitoring Gas");
+  lcd.setCursor(0, 1);
+  lcd.print("   ESP8266");
+  delay(2000);
+  lcd.clear();
+
+  dht.begin();
+}
+
+void loop() {
+
+  // ===== Baca DHT =====
+  float suhu = dht.readTemperature();
+  float hum  = dht.readHumidity();
+
+  // Validasi pembacaan
+  if (isnan(suhu) || isnan(hum)) {
+    Serial.println("DHT ERROR!");
+    lcd.setCursor(0, 0);
+    lcd.print("DHT ERROR      ");
+    delay(1000);
+    return;
+  }
+
+  // ===== MQ4 & MQ137 =====
+  int adcMQ4   = analogRead(MQ4_PIN);
+  int adcMQ137 = analogRead(MQ137_PIN);
+
+  float ppmCH4 = MQ4_getPPM(adcMQ4);
+  float ppmNH3 = MQ137_getPPM(adcMQ137);
+
+  // ===== Serial Monitor =====
+  Serial.println("====== Monitoring ======");
+  Serial.print("Suhu : "); Serial.print(suhu); Serial.println(" C");  
+  Serial.print("Hum  : "); Serial.print(hum); Serial.println(" %");  
+  Serial.print("CH4  : "); Serial.print(ppmCH4); Serial.println(" ppm");
+  Serial.print("NH3  : "); Serial.print(ppmNH3); Serial.println(" ppm");
+  Serial.println("------------------------");
+
+  // ===== LCD =====
+  lcd.setCursor(0, 0);
+  lcd.print("T:"); lcd.print(suhu, 1); lcd.print((char)223); lcd.print("C ");
+
+  lcd.setCursor(9, 0);
+  lcd.print("H:"); lcd.print(hum, 0); lcd.print("% ");
+
+  lcd.setCursor(0, 1);
+  lcd.print("CH4:");
+  lcd.print(ppmCH4, 0); lcd.print(" ");
+
+  lcd.setCursor(9, 1);
+  lcd.print("NH3:");
+  lcd.print(ppmNH3, 0);
+
+  delay(1500);
+}
